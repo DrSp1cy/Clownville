@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clownville</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Special Elite", monospace;
+    display: grid; place-items: center; text-align: center; padding: 24px;
+    background: #120a0c; color: #f7efdc; overflow: hidden;
+  }
+  .hidden { display: none !important; }
+
+  /* the gate */
+  #gate { max-width: 520px; }
+  #gate .tent { font-size: 84px; filter: grayscale(.6) brightness(.7); animation: sway 4s ease-in-out infinite; }
+  #gate h1 { font-size: 40px; letter-spacing: .15em; color: #c8202a; margin: 12px 0; text-shadow: 0 0 18px #c8202a88; }
+  #gate p { opacity: .75; line-height: 1.6; margin: 10px 0; }
+  #gate .whisper { font-size: 12px; opacity: .35; margin-top: 28px; font-family: "IBM Plex Mono", monospace; }
+  #gate a { color: #e8b04a; }
+  .flicker { animation: flicker 6s infinite; }
+
+  /* the welcome */
+  body.open {
+    background: repeating-linear-gradient(90deg, #c8202a 0 60px, #f7efdc 60px 120px);
+    color: #2a1416;
+  }
+  #welcome .card {
+    background: #f7efdc; border: 4px solid #2a1416; border-radius: 10px;
+    padding: 32px 36px; max-width: 520px; box-shadow: 10px 10px 0 #2a1416;
+  }
+  #welcome h1 { font-size: 46px; letter-spacing: .2em; color: #c8202a; }
+  #welcome p { margin: 12px 0; line-height: 1.6; }
+  .stub {
+    display: inline-flex; margin-top: 14px; border: 2px solid #c8202a; border-radius: 6px; overflow: hidden;
+    font-family: "IBM Plex Mono", monospace; font-weight: 600; font-size: 13px;
+  }
+  .stub span:first-child { background: #c8202a; color: #fff8e8; padding: 6px 10px; letter-spacing: .12em; }
+  .stub span:last-child { padding: 6px 12px; }
+  #welcome small { display: block; margin-top: 18px; opacity: .55; font-size: 11px; }
+
+  @keyframes sway { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+  @keyframes flicker { 0%,92%,96%,100% { opacity: 1; } 94% { opacity: .2; } 98% { opacity: .5; } }
+</style>
+</head>
+<body>
+
+<main id="gate" class="hidden">
+  <div class="tent">🎪</div>
+  <h1 class="flicker">NO TICKET<br>NO ENTRY</h1>
+  <p>The gates are shut. Somewhere behind them, a calliope is playing a song you almost remember.</p>
+  <p>Clownville only lets in folks with a ticket. Tickets are handed out by a friendly clown. You'll know him when you see him. He's always smiling.</p>
+  <p><a href="https://drsp1cy.com/">go back</a></p>
+  <div class="whisper">honk.</div>
+</main>
+
+<main id="welcome" class="hidden">
+  <div class="card">
+    <h1>CLOWNVILLE</h1>
+    <p>HONK HONK! Your ticket checks out. Welcome to Clownville, friend!</p>
+    <p>The parade is still setting up. Come back soon. Bring your shoes. The big ones.</p>
+    <div class="stub"><span>ADMIT ONE</span><span id="ticketNo">No. ???</span></div>
+    <small>no refunds · no exits</small>
+  </div>
+</main>
+
+<script>
+/* tickets look like CV-1234-HONK, handed out on the main site */
+const TICKET_RE = /^CV-\d{4}-HONK$/;
+
+function readTicket() {
+  const m = document.cookie.match(/(?:^|;\s*)clownville_ticket=([^;]+)/);
+  if (m && TICKET_RE.test(decodeURIComponent(m[1]))) return decodeURIComponent(m[1]);
+  try {
+    const ls = localStorage.getItem("clownville-ticket");
+    if (ls && TICKET_RE.test(ls)) return ls;
+  } catch (e) {}
+  return null;
+}
+
+const ticket = readTicket();
+if (ticket) {
+  document.body.classList.add("open");
+  document.getElementById("ticketNo").textContent = "No. " + ticket;
+  document.getElementById("welcome").classList.remove("hidden");
+} else {
+  document.getElementById("gate").classList.remove("hidden");
+}
+</script>
+</body>
+</html>
