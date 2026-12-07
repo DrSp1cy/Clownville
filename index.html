@@ -321,6 +321,7 @@ const SCRIPT = {
 /* talking blip: a short low square-wave beep per letter */
 let actx = null;
 function unlockAudio() {
+  interacted = true;
   const music = $("music");
   if (music.paused) music.play().then(() => $("soundHint").remove()).catch(() => {});
   if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
@@ -337,21 +338,74 @@ function blip() {
   o.start(t); o.stop(t + 0.07);
 }
 
+/* his voice: the browser's own speech synthesizer, pitched way down and slowed.
+   Browsers only allow speech after the visitor clicks or presses a key; until then he falls back to beeps. */
+const TTS = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
+let interacted = false, voice = null, currentUtter = null;
+const VOICE_PREFS = ["Daniel", "Google UK English Male", "Microsoft George", "Microsoft David", "Microsoft Mark", "Fred", "Alex"];
+function pickVoice() {
+  if (!TTS) return;
+  const vs = speechSynthesis.getVoices();
+  if (!vs.length) return;
+  voice = VOICE_PREFS.map(n => vs.find(v => v.name.includes(n))).find(Boolean)
+       || vs.find(v => /^en/i.test(v.lang) && /male/i.test(v.name))
+       || vs.find(v => /^en/i.test(v.lang)) || vs[0];
+}
+if (TTS) { pickVoice(); speechSynthesis.addEventListener("voiceschanged", pickVoice); }
+
 let skip = false;   /* a click while he's talking finishes the line */
+let skipNow = null;
 function speak(text) {
   return new Promise(resolve => {
-    const wrap = $("clownWrap"), out = $("boxText");
-    let i = 0;
+    const wrap = $("clownWrap"), out = $("boxText"), music = $("music");
+    const voiced = TTS && interacted;
+    let i = 0, finished = false, typed = false, spoken = !voiced, flap = null;
     out.textContent = "";
     skip = false;
+    const end = () => {
+      if (finished) return;
+      finished = true;
+      clearInterval(flap);
+      out.textContent = text;
+      wrap.classList.remove("open");
+      music.volume = 0.7;
+      resolve();
+    };
+    const check = () => { if (typed && spoken) end(); };
+    skipNow = () => { if (voiced) speechSynthesis.cancel(); end(); };
+
+    if (voiced) {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      currentUtter = u;   /* keep a reference: some browsers drop the end event otherwise */
+      if (voice) u.voice = voice;
+      u.pitch = 0.1;   /* as low as it goes */
+      u.rate = 0.72;
+      u.volume = 1;
+      u.onstart = () => {
+        music.volume = 0.3;
+        flap = setInterval(() => wrap.classList.toggle("open"), 130);
+      };
+      u.onboundary = e => {   /* where supported, keep the text in step with the words */
+        if (e.name === "word" || e.name === undefined) i = Math.max(i, e.charIndex);
+      };
+      u.onend = u.onerror = () => { spoken = true; clearInterval(flap); wrap.classList.remove("open"); check(); };
+      speechSynthesis.speak(u);
+      setTimeout(() => { spoken = true; check(); }, 2500 + text.length * 160);   /* safety net if the browser never says it ended */
+    }
+
     const step = () => {
-      if (skip) { out.textContent = text; wrap.classList.remove("open"); return resolve(); }
+      if (finished) return;
+      if (skip) return skipNow();
       const ch = text[i++];
       out.textContent = text.slice(0, i);
-      if (/[a-z0-9]/i.test(ch)) { blip(); wrap.classList.toggle("open", i % 4 < 2); }
-      else wrap.classList.remove("open");
-      if (i >= text.length) { wrap.classList.remove("open"); return resolve(); }
-      setTimeout(step, /[.?!]/.test(ch) ? 380 : ch === "," ? 200 : 55);
+      if (!voiced) {
+        if (/[a-z0-9]/i.test(ch)) { blip(); wrap.classList.toggle("open", i % 4 < 2); }
+        else wrap.classList.remove("open");
+      }
+      if (i >= text.length) { typed = true; if (!voiced) wrap.classList.remove("open"); return check(); }
+      const slow = voiced ? 1.6 : 1;   /* the voice is slow, so the text is too */
+      setTimeout(step, (/[.?!]/.test(ch) ? 380 : ch === "," ? 200 : 55) * slow);
     };
     step();
   });
@@ -400,8 +454,8 @@ function runGate() {
   music.volume = 0.7;
   music.play().then(() => $("soundHint").remove()).catch(() => {});
   ["pointerdown", "keydown"].forEach(ev => addEventListener(ev, unlockAudio));
-  $("box").addEventListener("click", () => { skip = true; waitCancel && waitCancel(); });
-  addEventListener("keydown", e => { if (e.key === "Enter" || e.key === "z" || e.key === " ") { skip = true; waitCancel && waitCancel(); } });
+  $("box").addEventListener("click", () => { skip = true; skipNow && skipNow(); waitCancel && waitCancel(); });
+  addEventListener("keydown", e => { if (e.key === "Enter" || e.key === "z" || e.key === " ") { skip = true; skipNow && skipNow(); waitCancel && waitCancel(); } });
   setTimeout(() => $("clownWrap").classList.add("slide"), 10000);   /* starts creeping in at 10s */
   setTimeout(() => { $("box").classList.add("on"); play("start"); }, 15000);   /* fully in at 15s, then talks */
 }
